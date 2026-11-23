@@ -1,0 +1,9 @@
+services:
+  strategy-service:
+    build: .
+    container_name: lose-your-money-strategy
+    ports:
+      - "8080:8080"
+    environment:
+      - SERVICE_NAME=lose-your-money-strategy
+      - APP_VERSION=1.0.0
