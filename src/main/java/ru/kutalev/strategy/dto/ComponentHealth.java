@@ -1,4 +1,4 @@
-package ru.kutalev.strategy.components;
+package ru.kutalev.strategy.dto;
 
 public record ComponentHealth(
         String status,
