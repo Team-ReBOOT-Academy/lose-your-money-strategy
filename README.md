@@ -2,7 +2,7 @@
 
 Сервис торговой стратегии (`strategy-service`) для интеграции с преподавательской платформой виртуальной торговли **Teacher Trading Platform**. Построен на **Java 21 + Spring Boot 4.1.2 + Spring Kafka** по принципам **Clean Architecture (Ports & Adapters), DDD и SOLID**.
 
-* **Автор:** Куталев (студент 3 курса)
+* **Автор:** Гельфгат (группа МПБ-401)
 * **Проектный документ и схемы:** [docs/project-description.md](docs/project-description.md)
 * **Сценарии использования и требования:** [docs/use-cases.md](docs/use-cases.md)
 * **Архитектурные диаграммы:** [Контекстная схема](docs/diagrams/context-diagram.drawio.png) | [Компонентная схема](docs/diagrams/component-diagram.drawio.png)
