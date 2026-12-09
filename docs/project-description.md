@@ -107,25 +107,36 @@
 
 ---
 
-## 4. Состав решения (крупные компоненты)
+## 4. Состав решения (крупные компоненты — Clean Architecture & DDD)
+
+Архитектура приложения построена на принципах **Clean Architecture (Ports & Adapters), DDD и SOLID** с соблюдением правила зависимостей (все зависимости направлены внутрь — к ядру `Domain`):
 
 1. **Серверное приложение (`lose-your-money-strategy` / `strategy-service`)**
-   * *Назначение:* основное исполняемое Java-приложение.
-   * *Зона ответственности:*
-     * HTTP-слой (`GET /health` и корректное завершение процесса);
-     * модуль интеграции с Kafka;
-     * модуль валидации и маппинга контрактов (JSON-обёртка и `payload`);
-     * движок стратегии;
-     * слой конфигурации (чтение параметров из переменных окружения) и структурированного логирования.
+   * *Назначение:* основное исполняемое Java 21 / Spring Boot 4.1.2 приложение.
+   * *Крупные архитектурные зоны:*
+     * **`Domain Layer` (`domain/model`, `domain/strategy`):** чистая Java 21 без зависимостей от фреймворков. Содержит доменные модели (`Candle` на `BigDecimal`, `TradingSignal`, `Recommendation`, `StrategyState` по `runId + ticker`, `RegistrationState`, `HealthStatus`) и интерфейс `TradingStrategy` с текущей реализацией `HoldTradingStrategy` (принцип OCP — замена стратегии без изменения сценариев).
+     * **`Application Layer` (`application/port/in`, `application/port/out`, `application/service`):** входящие порты (`GetHealthUseCase`, `RegisterAccountUseCase`, `SendHeartbeatUseCase`, `ProcessCandleUseCase`), исходящие порты (`BrokerHealthPort`, `MessagePublisherPort`, `StateRepositoryPort`) и сервисы-оркестраторы (`HealthService`, `LifecycleService`, `CandleProcessingService` с идемпотентностью по `eventId`).
+     * **`Infrastructure Layer` (`infrastructure/in`, `infrastructure/out`, `infrastructure/config`, `infrastructure/kafka`):**
+       * входящие адаптеры: `HealthController` (`GET /health` + JSON DTO), `Kafka Consumer Adapters` (`@KafkaListener`, `EventContractMapper` для валидации и маппинга контрактов, `RegistrationStartupListener` по назначению партиций, ручной `commit offset`);
+       * исходящие адаптеры: `KafkaMessagePublisherAdapter` (публикация с `secretKey` и обёрткой `schemaVersion = "1.0"`), `HeartbeatScheduler` (~5 сек), `KafkaHealthTracker`, `InMemoryStateRepositoryAdapter` (этапы 2–3);
+       * конфигурация: `StrategyAppProperties` (`.env`), `KafkaConfig` (`SASL_SSL / SCRAM-SHA-256`), `ApplicationConfig` (`@Bean` Composition Root).
 
-2. **Локальная база данных (PostgreSQL — закладывается на последующие этапы)**
+2. **Локальная база данных (PostgreSQL — закладывается на Этап 4+)**
    * *Назначение:* постоянное (persistent) хранилище состояния сервиса.
-   * *Зона ответственности:* сохранение обработанных `eventId` для идемпотентности, истории свечей, отправленных рекомендаций (с их `recommendationId`) и полученных результатов исполнения, чтобы перезапуск сервиса не приводил к потере истории прогрева или повторной отправке решений.
-   * *Примечание:* на Этапах 1–3, пока сервис работает как каркас и `HOLD`-заглушка, БД в рантайме ещё не подключается (в `/health` поле `components` на Этапе 1 может быть пустым).
+   * *Зона ответственности:* сохранение обработанных `eventId` для идемпотентности, истории свечей, отправленных рекомендаций (`recommendationId`) и позиций портфеля. Благодаря `StateRepositoryPort` (принцип DIP) переход с `InMemoryStateRepositoryAdapter` на `PostgresStateRepositoryAdapter` не потребует изменений в `Domain` и `Application`.
 
-3. **Внешний брокер сообщений (Kafka)**
-   * *Назначение:* асинхронная шина событий между сервисом и преподавательской платформой.
-   * *Зона ответственности:* буферизация, маршрутизация и доставка событий по топикам. Является внешней инфраструктурой и не разворачивается студентом в продакшен-контуре (локально может использоваться только в тестах).
+3. **Внешняя платформа и брокер сообщений (Teacher Trading Platform / Apache Kafka)**
+   * *Назначение:* внешняя система публикации свечей, приёма рекомендаций, расчёта консенсуса и виртуальной торговли.
+
+### Архитектурные схемы
+
+* **Контекстная схема (C4 Level 1):** исходник [diagrams/context-diagram.drawio](diagrams/context-diagram.drawio)
+
+![Контекстная схема](diagrams/context-diagram.drawio.png)
+
+* **Крупноузловая компонентная схема (Clean Architecture + DDD):** исходник [diagrams/component-diagram.drawio](diagrams/component-diagram.drawio)
+
+![Компонентная схема](diagrams/component-diagram.drawio.png)
 
 ---
 
@@ -143,18 +154,18 @@
 
 ## 6. Выбор инструментов и его обоснование
 
-* **Git и GitHub (контроль версий и хостинг)
-* **GitHub Projects / GitHub Issues (система управления задачами):** тесно интегрирована с репозиторием без необходимости заводить сторонние аккаунты (вроде Jira); позволяет напрямую связывать задачи, требования, ветки и коммиты.
-* **Markdown (`.md`) в папке `docs/` (ведение документации):** текстовый формат, который версионируется вместе с кодом в Git, читается прямо в браузере на GitHub и в любой IDE без специализированного ПО, поддерживает таблицы и диаграммы (Mermaid).
-* **Java 21 (LTS) + Spring Boot 3 + Maven Wrapper (`./mvnw`) (язык, фреймворк, сборщик):**
-  * *Java 21* — актуальная LTS-версия языка.
-  * *Spring Boot 3* и семейство Spring — стандарт де-факто: из коробки даёт встроенный HTTP-сервер , Jackson для JSON и развитую экосистему для работы с Kafka и БД.
-  * *Maven с Wrapper (`./mvnw`)* — предсказуемое управление зависимостями и сборка одной командой без IDE и без необходимости предварительно устанавливать Maven на машине проверяющего.
-* **PostgreSQL (база данных на последующих этапах):** интегрируется со Spring Data JPA / JDBC и Docker.
-*  Spring Kafka (брокер и клиент)
-* **JUnit 5 + Mockito  (тестирование и CI):** JUnit 5 и Mockito входят в стандартный стек Spring Boot Test и позволяют писать быстрые unit-тесты для валидации свечей, маппинга контрактов и логики стратегии без подключения к внешней Kafka.
-* **IntelliJ IDEA**
-* **Docker** : обеспечивает воспроизводимый запуск сервиса в изолированном окружении на любой ОС без ручной настройки JDK и зависимостей (обязательное требование ТЗ).
+* **Git и GitHub (контроль версий и хостинг):** отраслевой стандарт для версионирования кода, схем и проектной документации в едином репозитории, удобного ведения веток (`main`/`develop`) и проверки работы преподавателем.
+* **GitHub Projects / GitHub Issues (система управления задачами):** тесно интегрирована с репозиторием без необходимости заводить сторонние аккаунты; позволяет напрямую связывать требования, задачи, ветки и коммиты.
+* **Markdown (`.md`) и draw.io в папке `docs/` (документация и схемы):** текстовый формат и диаграммы с экспортом в PNG версионируются вместе с кодом и открываются прямо на GitHub без специального ПО.
+* **Java 21 (LTS) + Spring Boot 4.1.2 + Maven Wrapper (`./mvnw`) (язык, фреймворк, сборщик):**
+  * *Java 21* — актуальная LTS-версия со строгой типизацией, `record`-классами (идеально для DDD Value Objects и DTO) и `BigDecimal` для точных денежных расчётов.
+  * *Spring Boot 4.1.2* — стандарт де-факто для Java Backend: из коробки даёт встроенный HTTP-сервер, `graceful shutdown`, Jackson 3 для JSON, конфигурацию через переменные окружения и интеграцию с Kafka/БД.
+  * *Maven с Wrapper (`./mvnw`)* — воспроизводимая сборка одной командой без IDE и без необходимости устанавливать Maven вручную.
+* **PostgreSQL (база данных на последующих этапах):** надёжная реляционная СУБД с ACID-транзакциями и уникальными индексами (удобна для персистентной идемпотентности по `eventId`), легко подключается через Spring Data / JDBC и Docker Compose.
+* **Apache Kafka + `spring-boot-starter-kafka` (брокер и клиент):** брокер задан преподавательской платформой; официальный стартер Spring Kafka поверх `kafka-clients` полностью поддерживает `SASL_SSL`, `SCRAM-SHA-256`, ручной `Acknowledgment` (`enable.auto.commit=false`) и автоматическое восстановление соединения.
+* **JUnit 5 + Mockito + GitHub Actions (тестирование и CI):** JUnit 5 и Mockito входят в стек тестирования Spring Boot и позволяют быстро тестировать чистые слои `domain` и `application` без внешней Kafka; GitHub Actions позволяет автоматически запускать `./mvnw test` при каждом изменении.
+* **IntelliJ IDEA Ultimate (среда разработки):** обеспечивает глубокую поддержку Java 21, Spring Boot, Maven, Git, отладчика и встроенного HTTP-клиента (`.http`).
+* **Docker и Docker Compose (локальный запуск и упаковка):** обеспечивают воспроизводимый запуск сервиса в изолированном контейнере на любой ОС с передачей переменных окружения из `.env` (обязательное требование ТЗ).
 
 ---
 
