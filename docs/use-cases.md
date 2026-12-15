@@ -25,6 +25,12 @@
   * *A3 (Чужой ответ):* ответы других студентов с несовпадающим `causationId` игнорируются.
 * **Наблюдаемый результат:** в веб-интерфейсе платформы отображаются студент, учебная группа, стратегия и статус сервиса `ONLINE`; в логах зафиксировано подтверждение `REGISTERED`.
 
+#### Диаграмма последовательности (`UC-1`)
+
+Исходник в draw.io: [sequence-uc1-registration.drawio](diagrams/sequence-uc1-registration.drawio)
+
+![UML Sequence Diagram — UC-1: Запуск, регистрация и heartbeat](diagrams/sequence-uc1-registration.png)
+
 ---
 
 ### UC-2. Приём корректной свечи и публикация рекомендации `HOLD`
