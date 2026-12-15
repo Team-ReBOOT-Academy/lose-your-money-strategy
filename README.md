@@ -1,9 +1,13 @@
 # lose-your-money-strategy
 
-Сервис торговой стратегии (`strategy-service`) для интеграции с платформой виртуальной торговли **Teacher Trading Platform**.
- 
-**Проектный документ:** [docs/project-description.md](docs/project-description.md)  
-**Торговая стратегия:** -
+Сервис торговой стратегии (`strategy-service`) для интеграции с преподавательской платформой виртуальной торговли **Teacher Trading Platform**. Построен на **Java 21 + Spring Boot 4.1.2 + Spring Kafka** по принципам **Clean Architecture (Ports & Adapters), DDD и SOLID**.
+
+* **Автор:** Гельфгат (группа МПБ-401)
+* **Проектный документ и схемы:** [docs/project-description.md](docs/project-description.md)
+* **Сценарии использования и требования:** [docs/use-cases.md](docs/use-cases.md)
+* **Архитектурные диаграммы:** [Контекстная схема](docs/diagrams/context-diagram.drawio.png) | [Компонентная схема](docs/diagrams/component-diagram.drawio.png) | [Диаграмма последовательности (UC-1)](docs/diagrams/sequence-uc1-registration.png)
+* **Доска задач (GitHub Projects):** [lose-your-money-strategy](https://github.com/orgs/Team-ReBOOT-Academy/projects/4/views/2)
+* **Торговая стратегия:** на Этапах 1–3 реализован расширяемый интерфейс `TradingStrategy` с заглушкой `HoldTradingStrategy` (`HOLD`, `confidence = 0`, `suggestedQuantity = 0`). Целевой алгоритм будет подключён на следующих этапах без изменения слоёв обработки и инфраструктуры.
 
 ---
 
@@ -11,38 +15,80 @@
 
 * **Java:** OpenJDK / Eclipse Temurin 21 (LTS)
 * **Docker:** Docker Desktop / Docker Engine 24+ и Docker Compose v2+
-* *Maven устанавливать не требуется — используется встроенный Maven Wrapper (`./mvnw`).*
+* *Maven устанавливать не требуется — используется встроенный Maven Wrapper (`./mvnw` / `mvnw.cmd`).*
 
 ---
 
-## Сборка и запуск без среды разработки
+## Конфигурация и секреты (`.env`)
 
-### 1. Локальная сборка через Maven Wrapper
+Все изменяемые параметры и учётные данные передаются через переменные окружения. **Секреты не хранятся в Git** (`.env` добавлен в `.gitignore`).
 
-Собрать исполняемый `.jar`-архив без прогона тестов:
+1. Скопируйте шаблон переменных окружения:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+2. Заполните в `.env` значения, выданные преподавателем (`KAFKA_USERNAME`, `KAFKA_PASSWORD`, `ACCOUNT_SECRET_KEY`, `CANDLE_TOPIC`, `ACCOUNT_ID`, `ACCOUNT_NAME`, `GROUP_ID`, `KAFKA_GROUP_ID`).
+3. Для локального запуска без подключения к Kafka установите `KAFKA_ENABLED=false`.
+
+| Переменная | Назначение | Значение по умолчанию |
+| :--- | :--- | :--- |
+| `SERVICE_NAME` | Стабильное имя сервиса (`producer` и `/health`) | `lose-your-money-strategy` |
+| `APP_VERSION` | Версия приложения (SemVer) | `1.0.0` |
+| `SERVER_PORT` | Порт HTTP-сервера | `8080` |
+| `KAFKA_ENABLED` | Включить подключение к брокеру Kafka (`true`/`false`) | `false` |
+| `KAFKA_BOOTSTRAP_SERVERS` | Адрес защищённого брокера Kafka | `omsu.7bits.it:9094` |
+| `KAFKA_USERNAME`, `KAFKA_PASSWORD` | Учётные данные `SASL_SSL / SCRAM-SHA-256` | *(секрет, из `.env`)* |
+| `KAFKA_GROUP_ID` | Уникальный технический `group.id` студента | `lose-your-money-strategy-v1` |
+| `CANDLE_TOPIC` | Имя топика свечей от преподавателя | *(из `.env`)* |
+| `ACCOUNT_SECRET_KEY` | Регистрационный ключ `secretKey` платформы | *(секрет, из `.env`)* |
+| `ACCOUNT_ID`, `ACCOUNT_NAME`, `GROUP_ID`, `STRATEGY_ID` | Стабильные идентификаторы студента, учебной группы и стратегии | *(из `.env`)* |
+
+---
+
+## Сборка, тестирование и запуск без среды разработки
+
+### 1. Сборка и прогон автоматических тестов (Maven Wrapper)
+
 ```powershell
-.\mvnw.cmd clean package -DskipTests
+.\mvnw.cmd clean package
 ```
-*(Для Linux / macOS: `./mvnw clean package -DskipTests`)*
+*(Для Linux / macOS: `./mvnw clean package`)*
 
-Запустить приложение напрямую:
+Локальный запуск собранного `.jar` (при `KAFKA_ENABLED=false`):
 ```powershell
 java -jar target/lose-your-money-strategy-0.0.1-SNAPSHOT.jar
 ```
 
 ### 2. Запуск через Docker Compose (рекомендуемый способ)
 
-Собрать образ и запустить контейнер:
+Предварительно соберите свежий `.jar` командой выше, заполните `.env` и запустите контейнер:
 ```bash
 docker compose up --build -d
 ```
 
-Проверить статус контейнера:
+Просмотр логов и статуса:
 ```bash
 docker compose ps
+docker compose logs -f
 ```
 
-Остановить контейнер с корректным завершением (graceful shutdown):
+Остановка с корректным завершением процесса (`graceful shutdown`):
 ```bash
 docker compose down
 ```
+
+---
+
+## Проверка состояния (`GET /health`)
+
+Эндпоинт доступен без авторизации: `GET http://localhost:8080/health` (HTTP `200 OK`, `Content-Type: application/json`).
+
+```json
+{
+  "status": "UP",
+  "service": "lose-your-money-strategy",
+  "version": "1.0.0",
+  "components": {}
+}
+```
+При включённой интеграции с Kafka (`KAFKA_ENABLED=true`) в `components` добавляется статус `messageBroker` (`UP` / `DOWN` / `UNKNOWN`), а при его недоступности общий `status` автоматически переходит в `DEGRADED`.
