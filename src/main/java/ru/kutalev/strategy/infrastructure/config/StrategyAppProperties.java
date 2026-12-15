@@ -115,6 +115,7 @@ public class StrategyAppProperties {
         private String password = "";
         private String groupId = "lose-your-money-strategy-v1";
         private long sendTimeoutSeconds = 5;
+        private boolean seekCandlesToEndOnStartup = false;
         private Topics topics = new Topics();
 
         public boolean isEnabled() {
@@ -163,6 +164,14 @@ public class StrategyAppProperties {
 
         public void setSendTimeoutSeconds(long sendTimeoutSeconds) {
             this.sendTimeoutSeconds = sendTimeoutSeconds;
+        }
+
+        public boolean isSeekCandlesToEndOnStartup() {
+            return seekCandlesToEndOnStartup;
+        }
+
+        public void setSeekCandlesToEndOnStartup(boolean seekCandlesToEndOnStartup) {
+            this.seekCandlesToEndOnStartup = seekCandlesToEndOnStartup;
         }
 
         public Topics getTopics() {
