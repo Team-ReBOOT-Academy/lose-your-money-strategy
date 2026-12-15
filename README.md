@@ -5,7 +5,7 @@
 * **Автор:** Гельфгат (группа МПБ-401)
 * **Проектный документ и схемы:** [docs/project-description.md](docs/project-description.md)
 * **Сценарии использования и требования:** [docs/use-cases.md](docs/use-cases.md)
-* **Архитектурные диаграммы:** [Контекстная схема](docs/diagrams/context-diagram.drawio.png) | [Компонентная схема](docs/diagrams/component-diagram.drawio.png)
+* **Архитектурные диаграммы:** [Контекстная схема](docs/diagrams/context-diagram.drawio.png) | [Компонентная схема](docs/diagrams/component-diagram.drawio.png) | [Диаграмма последовательности (UC-1)](docs/diagrams/sequence-uc1-registration.png)
 * **Доска задач (GitHub Projects):** [lose-your-money-strategy](https://github.com/orgs/Team-ReBOOT-Academy/projects/4/views/2)
 * **Торговая стратегия:** на Этапах 1–3 реализован расширяемый интерфейс `TradingStrategy` с заглушкой `HoldTradingStrategy` (`HOLD`, `confidence = 0`, `suggestedQuantity = 0`). Целевой алгоритм будет подключён на следующих этапах без изменения слоёв обработки и инфраструктуры.
 

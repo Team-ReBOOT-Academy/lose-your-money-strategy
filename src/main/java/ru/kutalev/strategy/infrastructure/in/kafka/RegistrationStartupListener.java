@@ -29,6 +29,7 @@ public class RegistrationStartupListener implements ConsumerAwareRebalanceListen
     private final StrategyAppProperties properties;
     private final KafkaHealthTracker healthTracker;
     private final AtomicBoolean registrationInitiated = new AtomicBoolean(false);
+    private final AtomicBoolean candlesSeekDone = new AtomicBoolean(false);
 
     public RegistrationStartupListener(
             RegisterAccountUseCase registerAccountUseCase,
@@ -46,25 +47,37 @@ public class RegistrationStartupListener implements ConsumerAwareRebalanceListen
         List<TopicPartition> regPartitions = partitions.stream()
                 .filter(tp -> registrationResultTopic.equals(tp.topic()))
                 .toList();
-        if (regPartitions.isEmpty()) {
-            return;
+        if (!regPartitions.isEmpty()) {
+            healthTracker.markUp();
+            if (registerAccountUseCase.getRegistrationState().getStatus() == RegistrationStatus.NOT_REGISTERED
+                    && registrationInitiated.compareAndSet(false, true)) {
+                // Jump to the tail of account.registration.result before sending a fresh request,
+                // so we don't spend minutes reading hundreds of thousands of old responses from other students.
+                consumer.seekToEnd(regPartitions);
+                for (TopicPartition tp : regPartitions) {
+                    long endOffset = consumer.position(tp);
+                    log.info("Positioned {} at end offset {} before sending registration request", tp, endOffset);
+                }
+                try {
+                    registerAccountUseCase.initiateRegistration();
+                } catch (Exception ex) {
+                    registrationInitiated.set(false);
+                    log.error("Failed to initiate registration; will retry on next assignment: {}", ex.getMessage());
+                }
+            }
         }
 
-        healthTracker.markUp();
-        if (registerAccountUseCase.getRegistrationState().getStatus() == RegistrationStatus.NOT_REGISTERED
-                && registrationInitiated.compareAndSet(false, true)) {
-            // Jump to the tail of account.registration.result before sending a fresh request,
-            // so we don't spend minutes reading hundreds of thousands of old responses from other students.
-            consumer.seekToEnd(regPartitions);
-            for (TopicPartition tp : regPartitions) {
+        String candlesTopic = properties.getKafka().getTopics().getCandles();
+        List<TopicPartition> candlePartitions = partitions.stream()
+                .filter(tp -> candlesTopic != null && !candlesTopic.isBlank() && candlesTopic.equals(tp.topic()))
+                .toList();
+        if (!candlePartitions.isEmpty()
+                && properties.getKafka().isSeekCandlesToEndOnStartup()
+                && candlesSeekDone.compareAndSet(false, true)) {
+            consumer.seekToEnd(candlePartitions);
+            for (TopicPartition tp : candlePartitions) {
                 long endOffset = consumer.position(tp);
-                log.info("Positioned {} at end offset {} before sending registration request", tp, endOffset);
-            }
-            try {
-                registerAccountUseCase.initiateRegistration();
-            } catch (Exception ex) {
-                registrationInitiated.set(false);
-                log.error("Failed to initiate registration; will retry on next assignment: {}", ex.getMessage());
+                log.info("Seeked candle partition {} to live tail offset {}", tp, endOffset);
             }
         }
     }

@@ -100,7 +100,7 @@ public class KafkaMessagePublisherAdapter implements MessagePublisherPort {
                 payload
         );
         sendSync(properties.getKafka().getTopics().getHeartbeat(), properties.getServiceName(), envelope);
-        log.debug("Heartbeat sent: eventId={}, processedCandles={}, publishedRecommendations={}, lastSeq={}",
+        log.info("Heartbeat sent: eventId={}, processedCandles={}, publishedRecommendations={}, lastSeq={}",
                 eventId, state.getProcessedCandles(), state.getPublishedRecommendations(),
                 state.getLastProcessedSequenceNumber());
     }
