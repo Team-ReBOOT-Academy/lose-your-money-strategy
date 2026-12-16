@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import ru.kutalev.strategy.application.port.in.GetHealthUseCase;
 import ru.kutalev.strategy.application.port.out.BrokerHealthPort;
+import ru.kutalev.strategy.application.port.out.DbHealthPort;
 import ru.kutalev.strategy.application.port.out.MessagePublisherPort;
 import ru.kutalev.strategy.application.port.out.StateRepositoryPort;
 import ru.kutalev.strategy.application.service.CandleProcessingService;
@@ -22,6 +23,8 @@ import ru.kutalev.strategy.infrastructure.out.kafka.KafkaHealthTracker;
 import ru.kutalev.strategy.infrastructure.out.kafka.NoOpMessagePublisherAdapter;
 import ru.kutalev.strategy.infrastructure.out.persistence.InMemoryStateRepositoryAdapter;
 import tools.jackson.databind.ObjectMapper;
+
+import java.util.Optional;
 
 @Configuration
 @EnableConfigurationProperties(StrategyAppProperties.class)
@@ -41,8 +44,15 @@ public class ApplicationConfig {
     }
 
     @Bean
-    public StateRepositoryPort stateRepositoryPort() {
+    @ConditionalOnProperty(name = "app.db.enabled", havingValue = "false", matchIfMissing = true)
+    public StateRepositoryPort inMemoryStateRepositoryPort() {
         return new InMemoryStateRepositoryAdapter();
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.db.enabled", havingValue = "false", matchIfMissing = true)
+    public DbHealthPort disabledDbHealthPort() {
+        return Optional::empty;
     }
 
     @Bean
@@ -72,9 +82,10 @@ public class ApplicationConfig {
     @Bean
     public GetHealthUseCase getHealthUseCase(
             StrategyAppProperties properties,
-            BrokerHealthPort brokerHealthPort
+            BrokerHealthPort brokerHealthPort,
+            DbHealthPort dbHealthPort
     ) {
-        return new HealthService(properties.getServiceName(), properties.getVersion(), brokerHealthPort);
+        return new HealthService(properties.getServiceName(), properties.getVersion(), brokerHealthPort, dbHealthPort);
     }
 
     @Bean

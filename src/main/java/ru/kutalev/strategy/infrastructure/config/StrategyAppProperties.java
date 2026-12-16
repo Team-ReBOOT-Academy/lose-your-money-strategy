@@ -12,6 +12,7 @@ public class StrategyAppProperties {
     private Account account = new Account();
     private Kafka kafka = new Kafka();
     private Strategy strategy = new Strategy();
+    private Db db = new Db();
 
     public String getServiceName() {
         return serviceName;
@@ -51,6 +52,14 @@ public class StrategyAppProperties {
 
     public void setStrategy(Strategy strategy) {
         this.strategy = strategy;
+    }
+
+    public Db getDb() {
+        return db;
+    }
+
+    public void setDb(Db db) {
+        this.db = db;
     }
 
     public static class Account {
@@ -296,6 +305,54 @@ public class StrategyAppProperties {
 
         public void setMinBandwidthRatio(BigDecimal minBandwidthRatio) {
             this.minBandwidthRatio = minBandwidthRatio;
+        }
+    }
+
+    public static class Db {
+        private boolean enabled = false;
+        private String url = "jdbc:postgresql://localhost:5432/strategy_db";
+        private String username = "strategy";
+        private String password = "";
+        private boolean flywayEnabled = true;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getUrl() {
+            return url;
+        }
+
+        public void setUrl(String url) {
+            this.url = url;
+        }
+
+        public String getUsername() {
+            return username;
+        }
+
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        public String getPassword() {
+            return password;
+        }
+
+        public void setPassword(String password) {
+            this.password = password;
+        }
+
+        public boolean isFlywayEnabled() {
+            return flywayEnabled;
+        }
+
+        public void setFlywayEnabled(boolean flywayEnabled) {
+            this.flywayEnabled = flywayEnabled;
         }
     }
 }

@@ -39,4 +39,20 @@ class HealthServiceTest {
         assertEquals(ComponentState.DOWN, status.components().get("messageBroker").status());
         assertEquals("Broker unavailable", status.components().get("messageBroker").details());
     }
+
+    @Test
+    void returnsDegradedWhenDatabaseIsDownAndBrokerIsUp() {
+        HealthService service = new HealthService(
+                "lose-your-money-strategy",
+                "1.0.0",
+                () -> Optional.of(ComponentStatus.up()),
+                () -> Optional.of(ComponentStatus.down("Database unavailable"))
+        );
+
+        HealthStatus status = service.getHealth();
+
+        assertEquals(ServiceStatus.DEGRADED, status.status());
+        assertEquals(ComponentState.UP, status.components().get("messageBroker").status());
+        assertEquals(ComponentState.DOWN, status.components().get("database").status());
+    }
 }
