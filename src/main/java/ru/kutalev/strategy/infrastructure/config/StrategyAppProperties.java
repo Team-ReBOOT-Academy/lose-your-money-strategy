@@ -2,6 +2,8 @@ package ru.kutalev.strategy.infrastructure.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.math.BigDecimal;
+
 @ConfigurationProperties(prefix = "app")
 public class StrategyAppProperties {
 
@@ -9,6 +11,7 @@ public class StrategyAppProperties {
     private String version = "1.0.0";
     private Account account = new Account();
     private Kafka kafka = new Kafka();
+    private Strategy strategy = new Strategy();
 
     public String getServiceName() {
         return serviceName;
@@ -40,6 +43,14 @@ public class StrategyAppProperties {
 
     public void setKafka(Kafka kafka) {
         this.kafka = kafka;
+    }
+
+    public Strategy getStrategy() {
+        return strategy;
+    }
+
+    public void setStrategy(Strategy strategy) {
+        this.strategy = strategy;
     }
 
     public static class Account {
@@ -237,6 +248,54 @@ public class StrategyAppProperties {
 
         public void setRecommendationResult(String recommendationResult) {
             this.recommendationResult = recommendationResult;
+        }
+    }
+
+    public static class Strategy {
+        private String type = "bollinger-bands";
+        private int windowSize = 20;
+        private BigDecimal stdDevMultiplier = new BigDecimal("2.0");
+        private int orderQuantityLots = 1;
+        private BigDecimal minBandwidthRatio = new BigDecimal("0.0005");
+
+        public String getType() {
+            return type;
+        }
+
+        public void setType(String type) {
+            this.type = type;
+        }
+
+        public int getWindowSize() {
+            return windowSize;
+        }
+
+        public void setWindowSize(int windowSize) {
+            this.windowSize = windowSize;
+        }
+
+        public BigDecimal getStdDevMultiplier() {
+            return stdDevMultiplier;
+        }
+
+        public void setStdDevMultiplier(BigDecimal stdDevMultiplier) {
+            this.stdDevMultiplier = stdDevMultiplier;
+        }
+
+        public int getOrderQuantityLots() {
+            return orderQuantityLots;
+        }
+
+        public void setOrderQuantityLots(int orderQuantityLots) {
+            this.orderQuantityLots = orderQuantityLots;
+        }
+
+        public BigDecimal getMinBandwidthRatio() {
+            return minBandwidthRatio;
+        }
+
+        public void setMinBandwidthRatio(BigDecimal minBandwidthRatio) {
+            this.minBandwidthRatio = minBandwidthRatio;
         }
     }
 }

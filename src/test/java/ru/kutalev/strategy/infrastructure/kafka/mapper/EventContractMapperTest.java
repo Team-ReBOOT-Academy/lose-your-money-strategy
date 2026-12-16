@@ -3,6 +3,7 @@ package ru.kutalev.strategy.infrastructure.kafka.mapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ru.kutalev.strategy.domain.model.Candle;
+import ru.kutalev.strategy.domain.model.ExecutionResult;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -80,6 +81,33 @@ class EventContractMapperTest {
 
         assertThrows(InvalidEventContractException.class,
                 () -> mapper.parseAndValidateCandle(invalid));
+    }
+
+    @Test
+    void parsesValidRecommendationResultFixture() throws IOException {
+        String sampleJson = loadFixture("/fixtures/recommendation-result-sample.json");
+
+        ExecutionResult result = mapper.parseRecommendationResult(sampleJson);
+
+        assertEquals("result-event-51", result.eventId());
+        assertEquals("execution-example-51", result.executionId());
+        assertEquals("recommendation-example-51", result.recommendationId());
+        assertEquals("run-example", result.runId());
+        assertEquals("Gelfgat-m", result.accountId());
+        assertEquals("bollinger-bands-gelfgat", result.strategyId());
+        assertEquals("SBER", result.ticker());
+        assertEquals(51L, result.sequenceNumber());
+        assertEquals("EXECUTED", result.executionStatus());
+        assertEquals(10, result.portfolioPositionShares());
+    }
+
+    @Test
+    void rejectsRecommendationResultWithWrongEventType() throws IOException {
+        String invalid = loadFixture("/fixtures/recommendation-result-sample.json")
+                .replace("strategy.recommendation.result", "market.candle.closed");
+
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseRecommendationResult(invalid));
     }
 
     private String loadFixture(String path) throws IOException {
