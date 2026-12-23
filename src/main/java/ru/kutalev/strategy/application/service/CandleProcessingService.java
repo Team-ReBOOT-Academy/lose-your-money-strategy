@@ -7,10 +7,8 @@ import ru.kutalev.strategy.application.port.in.ProcessCandleUseCase;
 import ru.kutalev.strategy.application.port.out.MessagePublisherPort;
 import ru.kutalev.strategy.application.port.out.StateRepositoryPort;
 import ru.kutalev.strategy.domain.model.Candle;
-import ru.kutalev.strategy.domain.model.DataQuality;
 import ru.kutalev.strategy.domain.model.ExecutionResult;
 import ru.kutalev.strategy.domain.model.Recommendation;
-import ru.kutalev.strategy.domain.model.StrategyState;
 import ru.kutalev.strategy.domain.strategy.TradingStrategy;
 
 import java.util.Objects;
@@ -53,22 +51,25 @@ public class CandleProcessingService implements ProcessCandleUseCase, HandleExec
             return Optional.empty();
         }
 
-        if (stateRepositoryPort.isEventProcessed(candle.eventId())) {
-            log.info("Duplicate candle event skipped (idempotency): eventId={}, ticker={}, seq={}",
-                    candle.eventId(), candle.ticker(), candle.sequenceNumber());
+        long startedNanos = System.nanoTime();
+        StateRepositoryPort.StoredRecommendation stored = stateRepositoryPort.processCandleAtomically(
+                candle,
+                (state, dataQuality) -> {
+                    long processingTimeMs = Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
+                    return tradingStrategy.evaluate(candle, state, dataQuality, processingTimeMs);
+                }
+        );
+
+        if (stored.alreadyPublished()) {
+            log.info("Duplicate candle event skipped (idempotency): eventId={}, recommendationId={}, ticker={}, seq={}",
+                    candle.eventId(), stored.recommendation().recommendationId(),
+                    candle.ticker(), candle.sequenceNumber());
             return Optional.empty();
         }
 
-        long startedNanos = System.nanoTime();
-        StrategyState state = stateRepositoryPort.getOrCreateState(candle.instrumentKey());
-        DataQuality dataQuality = state.evaluateOrderAndAdvance(candle.sequenceNumber());
-
-        long processingTimeMs = Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
-        Recommendation recommendation = tradingStrategy.evaluate(candle, state, dataQuality, processingTimeMs);
-        stateRepositoryPort.saveState(candle.instrumentKey(), state);
-
+        Recommendation recommendation = stored.recommendation();
         messagePublisherPort.publishRecommendation(recommendation);
-        stateRepositoryPort.markEventProcessed(candle.eventId(), recommendation.recommendationId());
+        stateRepositoryPort.markRecommendationPublished(recommendation.recommendationId());
         lifecycleService.recordCandleProcessed(candle.sequenceNumber());
         lifecycleService.recordRecommendationPublished();
 
@@ -84,30 +85,15 @@ public class CandleProcessingService implements ProcessCandleUseCase, HandleExec
     @Override
     public boolean handle(ExecutionResult result) {
         Objects.requireNonNull(result, "result must not be null");
-
-        if (stateRepositoryPort.isExecutionResultProcessed(result.eventId(), result.executionId())) {
-            log.debug("Duplicate execution result skipped: eventId={}, executionId={}, ticker={}, seq={}",
+        boolean applied = stateRepositoryPort.recordExecutionResultAtomically(result);
+        if (applied) {
+            log.info("Synced position from platform execution result: runId={}, ticker={}, seq={}, status={}, portfolioShares={}",
+                    result.runId(), result.ticker(), result.sequenceNumber(),
+                    result.executionStatus(), result.portfolioPositionShares());
+        } else {
+            log.debug("Execution result skipped (duplicate, stale, or without position): eventId={}, executionId={}, ticker={}, seq={}",
                     result.eventId(), result.executionId(), result.ticker(), result.sequenceNumber());
-            return false;
         }
-
-        StrategyState state = stateRepositoryPort.getOrCreateState(result.instrumentKey());
-        boolean applied = false;
-        if (result.hasPortfolioPosition()) {
-            applied = state.applyExecutionResult(result.sequenceNumber(), result.portfolioPositionShares());
-            if (applied) {
-                stateRepositoryPort.saveState(result.instrumentKey(), state);
-                log.info("Synced position from platform execution result: runId={}, ticker={}, seq={}, status={}, portfolioShares={}, openPositionLots={}",
-                        result.runId(), result.ticker(), result.sequenceNumber(),
-                        result.executionStatus(), result.portfolioPositionShares(), state.getOpenPositionLots());
-            } else {
-                log.warn("Ignored stale execution result: runId={}, ticker={}, seq={}, lastAppliedSeq={}",
-                        result.runId(), result.ticker(), result.sequenceNumber(),
-                        state.getLastExecutionSequenceNumber());
-            }
-        }
-
-        stateRepositoryPort.markExecutionResultProcessed(result, state.getOpenPositionLots());
         return applied;
     }
 }

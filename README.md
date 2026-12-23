@@ -5,6 +5,7 @@
 * **Автор:** Гельфгат (группа МПБ-401)
 * **Проектный документ и схемы:** [docs/project-description.md](docs/project-description.md)
 * **Сценарии использования и требования:** [docs/use-cases.md](docs/use-cases.md)
+* **Матрица тестового покрытия (Этапы 1–5):** [docs/test-coverage.md](docs/test-coverage.md)
 * **Архитектурные диаграммы:** [Контекстная схема](docs/diagrams/context-diagram.drawio.png) | [Компонентная схема](docs/diagrams/component-diagram.drawio.png) | [Диаграмма последовательности (UC-1)](docs/diagrams/sequence-uc1-registration.png)
 * **Доска задач (GitHub Projects):** [lose-your-money-strategy](https://github.com/orgs/Team-ReBOOT-Academy/projects/4/views/2)
 * **Торговая стратегия:** **Bollinger Bands Intraday** (`bollinger-bands-gelfgat`, симметричная Long + Short, конфигурируется через `STRATEGY_TYPE=bollinger-bands` / `hold`).
@@ -50,6 +51,8 @@
 | `STRATEGY_STD_DEV_MULTIPLIER` | Множитель стандартного отклонения `k` полос Боллинджера | `2.0` |
 | `STRATEGY_ORDER_LOTS` | Базовый объём входа в лотах | `1` |
 | `STRATEGY_MIN_BANDWIDTH_RATIO` | Минимальная ширина канала для фильтрации плоского рынка | `0.0005` |
+| `DB_ENABLED` | Включить хранилище PostgreSQL + Flyway (`true`/`false`) | `false` *(в Docker `true`)* |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Параметры подключения к PostgreSQL 16 | *(из `.env` / Compose)* |
 
 ---
 
@@ -99,4 +102,4 @@ docker compose down
   "components": {}
 }
 ```
-При включённой интеграции с Kafka (`KAFKA_ENABLED=true`) в `components` добавляется статус `messageBroker` (`UP` / `DOWN` / `UNKNOWN`), а при его недоступности общий `status` автоматически переходит в `DEGRADED`.
+При включённой интеграции с Kafka (`KAFKA_ENABLED=true`) и/или PostgreSQL (`DB_ENABLED=true`) в `components` добавляются статусы `messageBroker` и `database` (`UP` / `DOWN` / `UNKNOWN`), а при недоступности любого из них общий `status` автоматически переходит в `DEGRADED`.

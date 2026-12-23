@@ -1,7 +1,27 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lose-your-money-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-strategy_db}
+      POSTGRES_USER: ${POSTGRES_USER:-strategy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-strategy_local_pass}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-strategy} -d ${POSTGRES_DB:-strategy_db}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   strategy-service:
     build: .
     container_name: lose-your-money-strategy
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "${SERVER_PORT:-8080}:8080"
     env_file:
@@ -11,3 +31,10 @@ services:
       - SERVICE_NAME=${SERVICE_NAME:-lose-your-money-strategy}
       - APP_VERSION=${APP_VERSION:-1.0.0}
       - KAFKA_ENABLED=${KAFKA_ENABLED:-false}
+      - DB_ENABLED=${DB_ENABLED:-true}
+      - DB_URL=${DB_DOCKER_URL:-jdbc:postgresql://postgres:5432/strategy_db}
+      - DB_USERNAME=${POSTGRES_USER:-strategy}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-strategy_local_pass}
+
+volumes:
+  postgres_data:
