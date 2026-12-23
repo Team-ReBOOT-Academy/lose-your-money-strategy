@@ -5,6 +5,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.listener.MessageListenerContainer;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
 import ru.kutalev.strategy.application.port.in.RegisterAccountUseCase;
@@ -25,17 +27,20 @@ public class RegistrationResultKafkaListener {
     private final RegisterAccountUseCase registerAccountUseCase;
     private final KafkaHealthTracker healthTracker;
     private final StrategyAppProperties properties;
+    private final KafkaListenerEndpointRegistry listenerEndpointRegistry;
 
     public RegistrationResultKafkaListener(
             EventContractMapper contractMapper,
             RegisterAccountUseCase registerAccountUseCase,
             KafkaHealthTracker healthTracker,
-            StrategyAppProperties properties
+            StrategyAppProperties properties,
+            KafkaListenerEndpointRegistry listenerEndpointRegistry
     ) {
         this.contractMapper = contractMapper;
         this.registerAccountUseCase = registerAccountUseCase;
         this.healthTracker = healthTracker;
         this.properties = properties;
+        this.listenerEndpointRegistry = listenerEndpointRegistry;
     }
 
     @KafkaListener(
@@ -63,6 +68,9 @@ public class RegistrationResultKafkaListener {
                     payload.status(),
                     payload.reason()
             );
+            if (registerAccountUseCase.isRegistered()) {
+                startCandleListenerIfStopped();
+            }
         } catch (InvalidEventContractException ex) {
             log.warn("Ignoring malformed registration result record: topic={}, partition={}, offset={}, reason={}",
                     record.topic(), record.partition(), record.offset(), ex.getMessage());
@@ -71,6 +79,15 @@ public class RegistrationResultKafkaListener {
                     record.topic(), record.partition(), record.offset(), ex);
         } finally {
             acknowledgment.acknowledge();
+        }
+    }
+
+    private void startCandleListenerIfStopped() {
+        MessageListenerContainer container =
+                listenerEndpointRegistry.getListenerContainer(CandleKafkaListener.LISTENER_ID);
+        if (container != null && !container.isRunning()) {
+            log.info("Starting {} container after confirmed account registration", CandleKafkaListener.LISTENER_ID);
+            container.start();
         }
     }
 }
