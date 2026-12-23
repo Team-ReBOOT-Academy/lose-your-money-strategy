@@ -30,6 +30,7 @@ public class RegistrationStartupListener implements ConsumerAwareRebalanceListen
     private final KafkaHealthTracker healthTracker;
     private final AtomicBoolean registrationInitiated = new AtomicBoolean(false);
     private final AtomicBoolean candlesSeekDone = new AtomicBoolean(false);
+    private final AtomicBoolean executionResultsSeekDone = new AtomicBoolean(false);
 
     public RegistrationStartupListener(
             RegisterAccountUseCase registerAccountUseCase,
@@ -78,6 +79,20 @@ public class RegistrationStartupListener implements ConsumerAwareRebalanceListen
             for (TopicPartition tp : candlePartitions) {
                 long endOffset = consumer.position(tp);
                 log.info("Seeked candle partition {} to live tail offset {}", tp, endOffset);
+            }
+        }
+
+        String recResultTopic = properties.getKafka().getTopics().getRecommendationResult();
+        List<TopicPartition> recResultPartitions = partitions.stream()
+                .filter(tp -> recResultTopic != null && !recResultTopic.isBlank() && recResultTopic.equals(tp.topic()))
+                .toList();
+        if (!recResultPartitions.isEmpty()
+                && properties.getKafka().isSeekCandlesToEndOnStartup()
+                && executionResultsSeekDone.compareAndSet(false, true)) {
+            consumer.seekToEnd(recResultPartitions);
+            for (TopicPartition tp : recResultPartitions) {
+                long endOffset = consumer.position(tp);
+                log.info("Seeked recommendation result partition {} to live tail offset {}", tp, endOffset);
             }
         }
     }

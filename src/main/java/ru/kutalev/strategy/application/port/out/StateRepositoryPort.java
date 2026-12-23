@@ -1,5 +1,6 @@
 package ru.kutalev.strategy.application.port.out;
 
+import ru.kutalev.strategy.domain.model.ExecutionResult;
 import ru.kutalev.strategy.domain.model.InstrumentKey;
 import ru.kutalev.strategy.domain.model.StrategyState;
 
@@ -12,6 +13,10 @@ public interface StateRepositoryPort {
     Optional<String> findRecommendationIdByEventId(String eventId);
 
     void markEventProcessed(String eventId, String recommendationId);
+
+    boolean isExecutionResultProcessed(String eventId, String executionId);
+
+    void markExecutionResultProcessed(ExecutionResult result, int resultingPositionLots);
 
     StrategyState getOrCreateState(InstrumentKey key);
 

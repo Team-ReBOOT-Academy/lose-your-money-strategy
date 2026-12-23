@@ -1,0 +1,41 @@
+{
+  "eventId": "result-event-51",
+  "eventType": "strategy.recommendation.result",
+  "schemaVersion": "1.0",
+  "occurredAt": "2026-04-01T08:00:05Z",
+  "correlationId": "run-example-SBER-000051",
+  "causationId": "rec-event-51",
+  "producer": "teacher-trading-platform",
+  "payload": {
+    "recommendationId": "recommendation-example-51",
+    "decisionId": "decision-example",
+    "sourceEventId": "candle-sample-51",
+    "runId": "run-example",
+    "strategyId": "bollinger-bands-gelfgat",
+    "accountId": "Gelfgat-m",
+    "portfolioId": "Gelfgat-m",
+    "groupId": "МПБ-401",
+    "instrument": "SBER",
+    "sequenceNumber": 51,
+    "recommendationStatus": "ACCEPTED",
+    "statusReason": "Recommendation was included in the consensus window.",
+    "accountSignal": "BUY",
+    "accountExecution": {
+      "executionId": "execution-example-51",
+      "side": "BUY",
+      "quantity": 10,
+      "price": "281.40",
+      "commission": "2.814000",
+      "status": "EXECUTED",
+      "reason": "Executed"
+    },
+    "accountPortfolio": {
+      "cash": "97183.186000",
+      "positionQuantity": 10,
+      "averagePrice": "281.40",
+      "totalValue": "99997.186000",
+      "realizedPnl": "0.00",
+      "unrealizedPnl": "0.00"
+    }
+  }
+}
