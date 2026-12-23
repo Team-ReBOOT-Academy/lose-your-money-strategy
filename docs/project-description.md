@@ -6,10 +6,14 @@
 
 **Назначение:** независимое серверное приложение (backend-сервис), которое подключается к преподавательской платформе виртуальной торговли **Teacher Trading Platform** через брокер сообщений Kafka, получает поток рыночных свечей в историческом или текущем режиме и формирует торговые рекомендации (`BUY`, `SELL`, `HOLD`) по заданной торговой стратегии.
 
-**Торговая идея:**
-На момент начала разработки конкретный торговый алгоритм ещё не выдан. Поэтому сервис проектируется с изолированным и заменяемым модулем расчёта стратегии:
-* на начальных этапах (проверка интеграции и контрактов) используется базовая заглушка, которая на каждую корректную свечу отвечает `HOLD` 
-* после получения задания с конкретным алгоритмом в этот модуль будет подставлена целевая торговая стратегия без переписывания инфраструктуры (Kafka, валидации, хранения состояния и `/health`).
+**Торговая идея (Этап 4 — Bollinger Bands Intraday, `bollinger-bands-gelfgat`):**
+Сервис использует изолированный интерфейс `TradingStrategy` (принцип OCP):
+* на Этапах 1–3 для проверки контрактов применялась заглушка `HoldTradingStrategy` (`HOLD`);
+* начиная с Этапа 4 подключена симметричная внутридневная стратегия **Bollinger Bands** (`BollingerBandsTradingStrategy`):
+  * для каждой пары `runId + instrument` и каждой торговой даты `tradingDate` ведётся независимое скользящее окно из последних `N = 20` свечей (свечи выходных дней не отбрасываются);
+  * на этапе прогрева (`< 20` свечей) возвращается `HOLD` с явным статусом прогрева в `reason` и `metadata`;
+  * в основной сессии (`MAIN_SESSION`) рассчитываются `SMA(20)`, стандартное отклонение `σ`, верхняя (`SMA + 2σ`) и нижняя (`SMA - 2σ`) полосы Боллинджера строго по текущей и предыдущим свечам (без look-ahead): при `close < lowerBand` формируется `BUY` (вход в лонг или закрытие шорта `CLOSE`), при `close > upperBand` — `SELL` (вход в шорт или закрытие лонга `CLOSE`), внутри полос и при нулевой/сжатой волатильности — `HOLD`;
+  * в фазах `OUTSIDE_MAIN_SESSION`, `MAIN_SESSION_WARMUP` и `FLATTEN` новые входы запрещены; в `FLATTEN` открытая внутридневная позиция явно закрывается рекомендацией с `metadata.positionEffect = "CLOSE"` и `metadata.targetPosition = 0`, а фактическая позиция синхронизируется по `strategy.recommendation.result`.
 
 **Решаемая проблема:**
 Сервис автоматизирует приём рыночных данных, вычисление сигналов и отправку рекомендаций в безопасной виртуальной среде платформы.
@@ -114,8 +118,8 @@
 1. **Серверное приложение (`lose-your-money-strategy` / `strategy-service`)**
    * *Назначение:* основное исполняемое Java 21 / Spring Boot 4.1.2 приложение.
    * *Крупные архитектурные зоны:*
-     * **`Domain Layer` (`domain/model`, `domain/strategy`):** чистая Java 21 без зависимостей от фреймворков. Содержит доменные модели (`Candle` на `BigDecimal`, `TradingSignal`, `Recommendation`, `StrategyState` по `runId + ticker`, `RegistrationState`, `HealthStatus`) и интерфейс `TradingStrategy` с текущей реализацией `HoldTradingStrategy` (принцип OCP — замена стратегии без изменения сценариев).
-     * **`Application Layer` (`application/port/in`, `application/port/out`, `application/service`):** входящие порты (`GetHealthUseCase`, `RegisterAccountUseCase`, `SendHeartbeatUseCase`, `ProcessCandleUseCase`), исходящие порты (`BrokerHealthPort`, `MessagePublisherPort`, `StateRepositoryPort`) и сервисы-оркестраторы (`HealthService`, `LifecycleService`, `CandleProcessingService` с идемпотентностью по `eventId`).
+     * **`Domain Layer` (`domain/model`, `domain/strategy`):** чистая Java 21 без зависимостей от фреймворков. Содержит доменные модели (`Candle` и `CandleSnapshot` на `BigDecimal`, `TradingSignal`, `SessionPhase`, `Recommendation`, `ExecutionResult`, `StrategyState` по `runId + ticker + tradingDate`, `RegistrationState`, `HealthStatus`) и интерфейс `TradingStrategy` с реализациями `BollingerBandsTradingStrategy` (Этап 4) и `HoldTradingStrategy` (принцип OCP — переключение через конфиг без изменения сценариев).
+     * **`Application Layer` (`application/port/in`, `application/port/out`, `application/service`):** входящие порты (`GetHealthUseCase`, `RegisterAccountUseCase`, `SendHeartbeatUseCase`, `ProcessCandleUseCase`, `HandleExecutionResultUseCase`), исходящие порты (`BrokerHealthPort`, `MessagePublisherPort`, `StateRepositoryPort`) и сервисы-оркестраторы (`HealthService`, `LifecycleService`, `CandleProcessingService` с идемпотентностью по `eventId` и синхронизацией позиции из `strategy.recommendation.result`).
      * **`Infrastructure Layer` (`infrastructure/in`, `infrastructure/out`, `infrastructure/config`, `infrastructure/kafka`):**
        * входящие адаптеры: `HealthController` (`GET /health` + JSON DTO), `Kafka Consumer Adapters` (`@KafkaListener`, `EventContractMapper` для валидации и маппинга контрактов, `RegistrationStartupListener` по назначению партиций, ручной `commit offset`);
        * исходящие адаптеры: `KafkaMessagePublisherAdapter` (публикация с `secretKey` и обёрткой `schemaVersion = "1.0"`), `HeartbeatScheduler` (~5 сек), `KafkaHealthTracker`, `InMemoryStateRepositoryAdapter` (этапы 2–3);

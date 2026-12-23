@@ -5,9 +5,12 @@
 * **Автор:** Гельфгат (группа МПБ-401)
 * **Проектный документ и схемы:** [docs/project-description.md](docs/project-description.md)
 * **Сценарии использования и требования:** [docs/use-cases.md](docs/use-cases.md)
+* **Матрица тестового покрытия (Этапы 1–5):** [docs/test-coverage.md](docs/test-coverage.md)
 * **Архитектурные диаграммы:** [Контекстная схема](docs/diagrams/context-diagram.drawio.png) | [Компонентная схема](docs/diagrams/component-diagram.drawio.png) | [Диаграмма последовательности (UC-1)](docs/diagrams/sequence-uc1-registration.png)
 * **Доска задач (GitHub Projects):** [lose-your-money-strategy](https://github.com/orgs/Team-ReBOOT-Academy/projects/4/views/2)
-* **Торговая стратегия:** на Этапах 1–3 реализован расширяемый интерфейс `TradingStrategy` с заглушкой `HoldTradingStrategy` (`HOLD`, `confidence = 0`, `suggestedQuantity = 0`). Целевой алгоритм будет подключён на следующих этапах без изменения слоёв обработки и инфраструктуры.
+* **Торговая стратегия:** **Bollinger Bands Intraday** (`bollinger-bands-gelfgat`, симметричная Long + Short, конфигурируется через `STRATEGY_TYPE=bollinger-bands` / `hold`).
+  * **Параметры по умолчанию:** окно `N = 20` свечей текущей торговой даты (`STRATEGY_WINDOW_SIZE`), множитель стандартного отклонения `k = 2.0` (`STRATEGY_STD_DEV_MULTIPLIER`), объём входа `1` лот (`STRATEGY_ORDER_LOTS`), фильтр минимальной ширины канала `0.0005` (`STRATEGY_MIN_BANDWIDTH_RATIO`).
+  * **Прогрев и сессия:** до накопления `20` свечей за `tradingDate` возвращается `HOLD` с метаданными прогрева; свечи выходных дней не отбрасываются; новые входы запрещены в `OUTSIDE_MAIN_SESSION`, `MAIN_SESSION_WARMUP` и `FLATTEN`; в `FLATTEN` открытая позиция закрывается явным сигналом с `metadata.positionEffect = "CLOSE"` и `metadata.targetPosition = 0` (фактическая позиция синхронизируется по `strategy.recommendation.result`).
 
 ---
 
@@ -39,9 +42,17 @@
 | `KAFKA_BOOTSTRAP_SERVERS` | Адрес защищённого брокера Kafka | `omsu.7bits.it:9094` |
 | `KAFKA_USERNAME`, `KAFKA_PASSWORD` | Учётные данные `SASL_SSL / SCRAM-SHA-256` | *(секрет, из `.env`)* |
 | `KAFKA_GROUP_ID` | Уникальный технический `group.id` студента | `lose-your-money-strategy-v1` |
+| `KAFKA_CANDLES_SEEK_TO_END` | Прыжок в хвост топика при старте (для `REALTIME`) | `false` |
 | `CANDLE_TOPIC` | Имя топика свечей от преподавателя | *(из `.env`)* |
 | `ACCOUNT_SECRET_KEY` | Регистрационный ключ `secretKey` платформы | *(секрет, из `.env`)* |
 | `ACCOUNT_ID`, `ACCOUNT_NAME`, `GROUP_ID`, `STRATEGY_ID` | Стабильные идентификаторы студента, учебной группы и стратегии | *(из `.env`)* |
+| `STRATEGY_TYPE` | Реализация `TradingStrategy` (`bollinger-bands` / `hold`) | `bollinger-bands` |
+| `STRATEGY_WINDOW_SIZE` | Размер скользящего окна свечей (и минимальный прогрев `N`) | `20` |
+| `STRATEGY_STD_DEV_MULTIPLIER` | Множитель стандартного отклонения `k` полос Боллинджера | `2.0` |
+| `STRATEGY_ORDER_LOTS` | Базовый объём входа в лотах | `1` |
+| `STRATEGY_MIN_BANDWIDTH_RATIO` | Минимальная ширина канала для фильтрации плоского рынка | `0.0005` |
+| `DB_ENABLED` | Включить хранилище PostgreSQL + Flyway (`true`/`false`) | `false` *(в Docker `true`)* |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Параметры подключения к PostgreSQL 16 | *(из `.env` / Compose)* |
 
 ---
 
@@ -91,4 +102,4 @@ docker compose down
   "components": {}
 }
 ```
-При включённой интеграции с Kafka (`KAFKA_ENABLED=true`) в `components` добавляется статус `messageBroker` (`UP` / `DOWN` / `UNKNOWN`), а при его недоступности общий `status` автоматически переходит в `DEGRADED`.
+При включённой интеграции с Kafka (`KAFKA_ENABLED=true`) и/или PostgreSQL (`DB_ENABLED=true`) в `components` добавляются статусы `messageBroker` и `database` (`UP` / `DOWN` / `UNKNOWN`), а при недоступности любого из них общий `status` автоматически переходит в `DEGRADED`.

@@ -1,9 +1,11 @@
 package ru.kutalev.strategy.infrastructure.kafka.mapper;
 
 import ru.kutalev.strategy.domain.model.Candle;
+import ru.kutalev.strategy.domain.model.ExecutionResult;
 import ru.kutalev.strategy.infrastructure.kafka.dto.CandleClosedPayloadDto;
 import ru.kutalev.strategy.infrastructure.kafka.dto.EventEnvelopeDto;
 import ru.kutalev.strategy.infrastructure.kafka.dto.InstrumentDto;
+import ru.kutalev.strategy.infrastructure.kafka.dto.RecommendationResultPayloadDto;
 import ru.kutalev.strategy.infrastructure.kafka.dto.RegistrationResultPayloadDto;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JavaType;
@@ -18,11 +20,13 @@ public class EventContractMapper {
 
     public static final String CANDLE_EVENT_TYPE = "market.candle.closed";
     public static final String REGISTRATION_RESULT_EVENT_TYPE = "account.registration.result";
+    public static final String RECOMMENDATION_RESULT_EVENT_TYPE = "strategy.recommendation.result";
     public static final String SUPPORTED_SCHEMA_VERSION = EventEnvelopeDto.SCHEMA_VERSION_1_0;
 
     private final ObjectMapper objectMapper;
     private final JavaType candleEnvelopeType;
     private final JavaType registrationResultEnvelopeType;
+    private final JavaType recommendationResultEnvelopeType;
 
     public EventContractMapper(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
@@ -30,6 +34,8 @@ public class EventContractMapper {
                                               .constructParametricType(EventEnvelopeDto.class, CandleClosedPayloadDto.class);
         this.registrationResultEnvelopeType = objectMapper.getTypeFactory()
                                                           .constructParametricType(EventEnvelopeDto.class, RegistrationResultPayloadDto.class);
+        this.recommendationResultEnvelopeType = objectMapper.getTypeFactory()
+                                                            .constructParametricType(EventEnvelopeDto.class, RecommendationResultPayloadDto.class);
     }
 
     public Candle parseAndValidateCandle(String rawJson) {
@@ -115,6 +121,51 @@ public class EventContractMapper {
             throw new InvalidEventContractException("Registration result payload is missing");
         }
         return envelope;
+    }
+
+    public ExecutionResult parseRecommendationResult(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) {
+            throw new InvalidEventContractException("Raw recommendation result message is null or blank");
+        }
+        EventEnvelopeDto<RecommendationResultPayloadDto> envelope;
+        try {
+            envelope = objectMapper.readValue(rawJson, recommendationResultEnvelopeType);
+        } catch (JacksonException ex) {
+            throw new InvalidEventContractException("Failed to deserialize recommendation result JSON: " + ex.getOriginalMessage(), ex);
+        }
+        validateEnvelope(envelope, RECOMMENDATION_RESULT_EVENT_TYPE);
+        RecommendationResultPayloadDto payload = envelope.payload();
+        if (payload == null) {
+            throw new InvalidEventContractException("Recommendation result payload is missing");
+        }
+        requireNonBlank(payload.runId(), "payload.runId");
+        requireNonBlank(payload.accountId(), "payload.accountId");
+        requireNonBlank(payload.strategyId(), "payload.strategyId");
+        requireNonBlank(payload.instrument(), "payload.instrument");
+        if (payload.sequenceNumber() == null || payload.sequenceNumber() < 0) {
+            throw new InvalidEventContractException("payload.sequenceNumber must be non-negative");
+        }
+
+        String executionId = payload.accountExecution() != null ? payload.accountExecution().executionId() : null;
+        String executionStatus = payload.accountExecution() != null ? payload.accountExecution().status() : null;
+        Integer portfolioShares = payload.accountPortfolio() != null ? payload.accountPortfolio().positionQuantity() : null;
+
+        try {
+            return new ExecutionResult(
+                    envelope.eventId(),
+                    executionId,
+                    payload.recommendationId(),
+                    payload.runId(),
+                    payload.accountId(),
+                    payload.strategyId(),
+                    payload.instrument(),
+                    payload.sequenceNumber(),
+                    executionStatus,
+                    portfolioShares
+            );
+        } catch (IllegalArgumentException ex) {
+            throw new InvalidEventContractException("ExecutionResult domain invariant violation: " + ex.getMessage(), ex);
+        }
     }
 
     private void validateEnvelope(EventEnvelopeDto<?> envelope, String expectedEventType) {
