@@ -66,12 +66,49 @@ class EventContractMapperTest {
     }
 
     @Test
+    void rejectsUnexpectedEventType() throws IOException {
+        String invalid = loadFixture("/fixtures/candle-closed-sample.json")
+                .replace("\"eventType\": \"market.candle.closed\"", "\"eventType\": \"account.service.heartbeat\"");
+
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseAndValidateCandle(invalid));
+    }
+
+    @Test
+    void rejectsBlankMandatoryEnvelopeAndPayloadFields() throws IOException {
+        String base = loadFixture("/fixtures/candle-closed-sample.json");
+
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseAndValidateCandle(base.replace("\"eventId\": \"candle-sample-51\"", "\"eventId\": \"\"")));
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseAndValidateCandle(base.replace("\"correlationId\": \"run-example-SBER-000051\"", "\"correlationId\": \"\"")));
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseAndValidateCandle(base.replace("\"runId\": \"run-example\"", "\"runId\": \"\"")));
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseAndValidateCandle(base.replace("\"candleTime\": \"2026-04-01T08:00:00Z\"", "\"candleTime\": \"\"")));
+    }
+
+    @Test
     void rejectsMissingTicker() throws IOException {
         String invalid = loadFixture("/fixtures/candle-closed-sample.json")
                 .replace("\"ticker\": \"SBER\"", "\"ticker\": \"\"");
 
         assertThrows(InvalidEventContractException.class,
                 () -> mapper.parseAndValidateCandle(invalid));
+    }
+
+    @Test
+    void rejectsNegativeSequenceVolumeOrNonPositiveLotSizeAndClose() throws IOException {
+        String base = loadFixture("/fixtures/candle-closed-sample.json");
+
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseAndValidateCandle(base.replace("\"sequenceNumber\": 51", "\"sequenceNumber\": -1")));
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseAndValidateCandle(base.replace("\"volume\": 150000", "\"volume\": -10")));
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseAndValidateCandle(base.replace("\"lotSize\": 10", "\"lotSize\": 0")));
+        assertThrows(InvalidEventContractException.class,
+                () -> mapper.parseAndValidateCandle(base.replace("\"close\": \"281.40\"", "\"close\": \"0\"")));
     }
 
     @Test
